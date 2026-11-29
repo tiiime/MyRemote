@@ -29,6 +29,7 @@ enum SelfTest {
         testLayerDuplication()
         testCommandMatching()
         testCommandDefaultsAndMigration()
+        testCommandFallback()
         testCommandRoundtrip()
         testTemplateRender()
         testCookieSigning()
@@ -325,11 +326,40 @@ enum SelfTest {
         ]
         let migrated = ConfigStore.migrate(config)
         let rule = migrated.commandRules.first
-        expect(migrated.version == 8, "配置迁移到 v8")
+        expect(migrated.version == 9, "配置迁移到 v9")
         expect(rule?.name == "打开大肥鱼", "旧默认规则更名为「打开大肥鱼」")
         for alias in aliases {
             expect(rule?.phrases.contains(alias) == true, "迁移后包含别名：\(alias)")
         }
+    }
+
+    private static func testCommandFallback() {
+        expect(CommandFallback().kind == .off, "兜底默认关闭")
+
+        let fallback = CommandFallback(kind: .sendToDSH, sessionId: "s1",
+                                       sessionTitle: "大肥鱼", message: "{{text}}")
+        let data = try! JSONEncoder().encode(fallback)
+        let decoded = try! JSONDecoder().decode(CommandFallback.self, from: data)
+        expect(decoded == fallback, "兜底配置 JSON 往返一致")
+        expect(fallback.hasDSHTarget, "已绑定会话 ID 视为已配置目标")
+
+        var byTitle = CommandFallback(kind: .sendToDSH, sessionTitle: " 大肥鱼 ")
+        expect(byTitle.hasDSHTarget, "仅填会话标题也算已配置目标")
+        byTitle.sessionTitle = "   "
+        expect(!byTitle.hasDSHTarget, "空白标题不算配置目标")
+
+        let old = try! JSONDecoder().decode(CommandFallback.self, from: Data("{}".utf8))
+        expect(old.kind == .off && old.message == "{{text}}", "缺失字段的兜底配置取默认值")
+
+        var v8 = AppConfig()
+        v8.version = 8
+        v8.commandRules = [
+            CommandRule(name: "保留", phrases: ["保留"], action: .openURL("https://example.com")),
+        ]
+        let migrated = ConfigStore.migrate(v8)
+        expect(migrated.version == 9 && migrated.commandRules == v8.commandRules,
+               "v8 配置迁移到 v9 保留已有规则")
+        expect(migrated.commandFallback.kind == .off, "v8 迁移后兜底保持关闭")
     }
 
     private static func testLayerDuplication() {
@@ -431,6 +461,8 @@ enum SelfTest {
         config.language = "zh"
         config.autoPaste = false
         config.shareVoiceToBlackHole = true
+        config.commandFallback = CommandFallback(kind: .sendToDSH, sessionId: "s1",
+                                                 sessionTitle: "大肥鱼", message: "{{text}}")
         config.keyLayers.append(KeyLayer(
             id: "test-layer", name: "测试层", appBundleID: "com.apple.Safari",
             bindings: [RemoteKey.ok.rawValue: KeyAction.layer("test-layer").id]
@@ -453,6 +485,7 @@ enum SelfTest {
         expect(config?.keyLayers.contains(where: { $0.isDefault }) == true, "旧配置补齐默认层")
         expect(config?.shareVoiceToBlackHole == true, "旧配置默认开启语音共享")
         expect(config?.logTranscripts == false, "旧配置不把识别文本写入日志")
+        expect(config?.commandFallback == CommandFallback(), "旧配置默认关闭兜底")
         expect(AppConfig().logTranscripts == false, "新配置默认不记录识别文本")
     }
 

@@ -4,8 +4,8 @@ import Foundation
 /// 只放真正需要用户改的项；键位默认值在 KeyLayer.makeDefault() 里。
 /// 自定义解码：缺失字段一律取默认值，保证旧版 config.json 平滑升级。
 struct AppConfig: Codable, Equatable {
-    /// v8：默认指令「打开 DeepSeek Harness」更名为「打开大肥鱼」并补充别名。
-    static let currentVersion = 8
+    /// v9：指令模式增加未命中兜底（关闭 / 粘贴文字 / 发送到 DSH）。
+    static let currentVersion = 9
 
     var version = AppConfig.currentVersion
 
@@ -13,7 +13,7 @@ struct AppConfig: Codable, Equatable {
     var language = "auto"
     /// 是否启用逆文本归一化（数字、标点更自然）。
     var useItn = true
-    /// 识别完成后自动粘贴到前台输入框（指令模式下不粘贴，改为匹配指令）。
+    /// 识别完成后自动粘贴到前台输入框（命令模式默认只匹配指令；兜底选「粘贴文字」时才粘贴）。
     var autoPaste = true
     /// 屏幕底部浮动提示。
     var showToast = true
@@ -26,6 +26,9 @@ struct AppConfig: Codable, Equatable {
 
     /// 指令模式下「语音 → 指令」的匹配规则（按数组顺序，先命中先用）。
     var commandRules: [CommandRule] = CommandRule.defaults
+
+    /// 指令模式兜底：所有规则都没命中时怎么处理。
+    var commandFallback = CommandFallback()
 
     /// 是否把遥控器语音同时输出到虚拟声卡，供其他 App 当麦克风使用。
     /// 默认开启：音频输入模式就是「只做麦克风音频转发」。
@@ -46,7 +49,7 @@ struct AppConfig: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case version, language, useItn, autoPaste, showToast, modelRepo, hfMirror, logTranscripts
-        case commandRules
+        case commandRules, commandFallback
         case shareVoiceToBlackHole, blackHoleDeviceName, modeSoundsEnabled
         case webRemoteEnabled, webRemotePort
         case keyLayers
@@ -65,6 +68,8 @@ struct AppConfig: Codable, Equatable {
         hfMirror = try container.decodeIfPresent(String.self, forKey: .hfMirror) ?? "https://hf-mirror.com"
         commandRules = try container.decodeIfPresent([CommandRule].self, forKey: .commandRules)
             ?? CommandRule.defaults
+        commandFallback = try container.decodeIfPresent(CommandFallback.self, forKey: .commandFallback)
+            ?? CommandFallback()
         shareVoiceToBlackHole = try container.decodeIfPresent(Bool.self, forKey: .shareVoiceToBlackHole) ?? true
         blackHoleDeviceName = try container.decodeIfPresent(String.self, forKey: .blackHoleDeviceName)
             ?? "BlackHole 2ch"
@@ -90,6 +95,7 @@ struct AppConfig: Codable, Equatable {
         try container.encode(modelRepo, forKey: .modelRepo)
         try container.encode(hfMirror, forKey: .hfMirror)
         try container.encode(commandRules, forKey: .commandRules)
+        try container.encode(commandFallback, forKey: .commandFallback)
         try container.encode(shareVoiceToBlackHole, forKey: .shareVoiceToBlackHole)
         try container.encode(blackHoleDeviceName, forKey: .blackHoleDeviceName)
         try container.encode(modeSoundsEnabled, forKey: .modeSoundsEnabled)
@@ -170,6 +176,10 @@ enum ConfigStore {
                 config.commandRules[index] = rule
             }
             config.version = 8
+        }
+        if config.version < 9 {
+            // v9 只新增可选兜底；默认关闭，旧配置行为保持不变。
+            config.version = 9
         }
         return config
     }

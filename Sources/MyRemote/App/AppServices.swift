@@ -858,27 +858,28 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
         }
     }
 
-    private func deliver(_ text: String) {
+    private func deliver(_ text: String, note: String? = nil) {
         let meaningful = text.contains(where: { $0.isLetter || $0.isNumber })
         guard !text.isEmpty, meaningful else {
             if config.showToast { Toast.shared.show("没识别到文字", duration: 1.5) }
             return
         }
+        let suffix = note.map { "\n\($0)" } ?? ""
         let result = TextInjector.deliver(text, autoPaste: config.autoPaste)
         switch result {
         case .pasted:
             if config.showToast {
-                Toast.shared.show("🎤 聆听中… \(text)", duration: 2.4)
+                Toast.shared.show("🎤 聆听中… \(text)" + suffix, duration: 2.4)
             }
         case .copied:
             if config.showToast {
-                Toast.shared.show(config.autoPaste
+                Toast.shared.show((config.autoPaste
                          ? "🎤 聆听中… \(text)\n已复制（缺少辅助功能权限）"
-                         : "🎤 聆听中… \(text)\n已复制",
+                         : "🎤 聆听中… \(text)\n已复制") + suffix,
                                   duration: 2.4)
             }
         case .failed(let reason):
-            Toast.shared.show("🎤 聆听中… \(text)\n投递失败：\(reason)", duration: 2.6)
+            Toast.shared.show("🎤 聆听中… \(text)\n投递失败：\(reason)" + suffix, duration: 2.6)
         }
     }
 
@@ -983,12 +984,7 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
 
     private func runCommand(_ text: String) {
         guard let rule = CommandMatcher.firstMatch(text, rules: config.commandRules) else {
-            var message = "🎤 聆听中… \(text)\n没有匹配的指令"
-            let hints = config.commandRules.filter(\.enabled).prefix(3).map(\.name)
-            if !hints.isEmpty {
-                message += "\n可用：\(hints.joined(separator: " / "))"
-            }
-            Toast.shared.show(message, duration: 3)
+            runCommandFallback(text)
             return
         }
 
@@ -1007,6 +1003,54 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
             if self.config.showToast {
                 Toast.shared.show("🎤 聆听中… \(text)\n" + (ok ? "✓ " : "✗ ") + message,
                                   duration: 2.6)
+            }
+        }
+    }
+
+    /// 所有指令都没命中时的兜底处理。
+    private func runCommandFallback(_ text: String) {
+        let fallback = config.commandFallback
+        switch fallback.kind {
+        case .off:
+            var message = "🎤 聆听中… \(text)\n没有匹配的指令"
+            let hints = config.commandRules.filter(\.enabled).prefix(3).map(\.name)
+            if !hints.isEmpty {
+                message += "\n可用：\(hints.joined(separator: " / "))"
+            }
+            if config.showToast {
+                Toast.shared.show(message, duration: 3)
+            }
+
+        case .pasteText:
+            deliver(text, note: localized("↪ 兜底：粘贴文字"))
+
+        case .sendToDSH:
+            guard fallback.hasDSHTarget else {
+                Toast.shared.show("🎤 聆听中… \(text)\n"
+                                  + localized("兜底未选择 DSH 会话，请到「指令」页设置"),
+                                  duration: 3)
+                return
+            }
+            let target = fallback.sessionTitle.isEmpty ? fallback.sessionId : fallback.sessionTitle
+            if config.showToast {
+                Toast.shared.show("🎤 聆听中… \(text)\n"
+                                  + localized("↪ 兜底：发送到「%@」", target),
+                                  duration: 2.2)
+            }
+            let action = CommandAction.sendToDSH(sessionId: fallback.sessionId,
+                                                 sessionTitle: fallback.sessionTitle,
+                                                 message: fallback.message)
+            CommandRunner.execute(action, input: text) { [weak self] ok, message in
+                guard let self else { return }
+                Log.info("兜底发送\(ok ? "成功" : "失败")\(self.config.logTranscripts ? "：\(message)" : "")")
+                if ok {
+                    self.snapshot.lastCommand = localized("兜底：发送到「%@」", target)
+                    self.notify()
+                }
+                if self.config.showToast {
+                    Toast.shared.show("🎤 聆听中… \(text)\n" + (ok ? "✓ " : "✗ ") + message,
+                                      duration: 2.6)
+                }
             }
         }
     }

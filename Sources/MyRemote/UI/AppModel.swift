@@ -93,6 +93,11 @@ final class SettingsModel: ObservableObject {
         self.config = services.config
     }
 
+    func setCommandFallback(_ fallback: CommandFallback) {
+        services.updateConfig { $0.commandFallback = fallback }
+        config = services.config
+    }
+
     func deleteCommand(id: String) {
         services.updateConfig { $0.commandRules.removeAll { $0.id == id } }
         self.config = services.config

@@ -38,6 +38,8 @@ struct CommandsView: View {
         VStack(spacing: 16) {
             summaryBar
 
+            CommandFallbackCard(model: model)
+
             ForEach(Array(model.config.commandRules.enumerated()), id: \.element.id) { index, rule in
                 CommandRuleCard(model: model,
                                 rule: rule,
@@ -91,6 +93,62 @@ struct CommandsView: View {
                     icon: "bolt.fill")
         }
         .duoCard(padding: 16)
+    }
+}
+
+// MARK: - 兜底卡
+
+struct CommandFallbackCard: View {
+
+    @ObservedObject var model: SettingsModel
+    @State private var editing = false
+
+    private var fallback: CommandFallback { model.config.commandFallback }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(fallback.isEnabled ? Duo.iguana : Duo.polar)
+                    .frame(width: 46, height: 46)
+                Image(systemName: "arrow.uturn.down.circle.fill")
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(fallback.isEnabled ? Duo.macaw : Duo.wolf)
+            }
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 8) {
+                    Text("兜底模式")
+                        .font(.duo(16, .heavy))
+                        .foregroundStyle(Duo.eel)
+                    DuoChip(text: fallback.isEnabled ? "已开启" : "未启用",
+                            color: fallback.isEnabled ? Duo.treeFrog : Duo.wolf,
+                            background: fallback.isEnabled ? Duo.seaSponge : Duo.polar)
+                }
+                Text(fallback.summary)
+                    .font(.duo(11, .medium))
+                    .foregroundStyle(Duo.wolf)
+                    .lineLimit(2)
+            }
+
+            Spacer(minLength: 8)
+
+            Button {
+                editing = true
+            } label: {
+                Text(fallback.isEnabled ? localized("修改…") : localized("设置…"))
+            }
+            .buttonStyle(DuoSecondaryButtonStyle(height: 34))
+        }
+        .duoCard(padding: 16)
+        .sheet(isPresented: $editing) {
+            CommandFallbackEditorView(fallback: fallback) { saved in
+                model.setCommandFallback(saved)
+                editing = false
+            } onCancel: {
+                editing = false
+            }
+        }
     }
 }
 

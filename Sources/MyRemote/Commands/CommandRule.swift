@@ -154,6 +154,94 @@ extension CommandAction: Codable {
     }
 }
 
+/// 指令模式的兜底：所有规则都没命中时的处理方式。
+struct CommandFallback: Codable, Equatable {
+
+    enum Kind: String, Codable, CaseIterable, Identifiable {
+        case off
+        case pasteText
+        case sendToDSH
+
+        var id: String { rawValue }
+
+        var label: String {
+            switch self {
+            case .off: return localized("关闭")
+            case .pasteText: return localized("粘贴文字")
+            case .sendToDSH: return localized("发送到 DSH")
+            }
+        }
+
+        var icon: String {
+            switch self {
+            case .off: return "slash.circle"
+            case .pasteText: return "doc.on.clipboard"
+            case .sendToDSH: return "sparkles"
+            }
+        }
+    }
+
+    var kind: Kind = .off
+    var sessionId: String = ""
+    var sessionTitle: String = ""
+    /// 空模板 = 直接发送识别文本；`{{text}}` 会被识别文本替换。
+    var message: String = "{{text}}"
+
+    var isEnabled: Bool { kind != .off }
+
+    /// 是否已经指定了 DSH 目标会话。
+    var hasDSHTarget: Bool {
+        !sessionId.isEmpty
+            || !sessionTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var summary: String {
+        switch kind {
+        case .off:
+            return localized("未命中时只提示，不做其他动作")
+        case .pasteText:
+            return localized("粘贴到前台输入框")
+        case .sendToDSH:
+            let target: String
+            if !sessionTitle.isEmpty {
+                target = sessionTitle
+            } else if !sessionId.isEmpty {
+                target = sessionId
+            } else {
+                target = localized("未选择会话")
+            }
+            return localized("发送到「%@」", target)
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey { case kind, sessionId, sessionTitle, message }
+
+    init() {}
+
+    init(kind: Kind, sessionId: String = "", sessionTitle: String = "", message: String = "{{text}}") {
+        self.kind = kind
+        self.sessionId = sessionId
+        self.sessionTitle = sessionTitle
+        self.message = message
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try container.decodeIfPresent(Kind.self, forKey: .kind) ?? .off
+        sessionId = try container.decodeIfPresent(String.self, forKey: .sessionId) ?? ""
+        sessionTitle = try container.decodeIfPresent(String.self, forKey: .sessionTitle) ?? ""
+        message = try container.decodeIfPresent(String.self, forKey: .message) ?? "{{text}}"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(kind, forKey: .kind)
+        try container.encode(sessionId, forKey: .sessionId)
+        try container.encode(sessionTitle, forKey: .sessionTitle)
+        try container.encode(message, forKey: .message)
+    }
+}
+
 /// 指令匹配：先把文本归一化（小写、去掉空格标点），再按规则顺序找第一个命中项。
 enum CommandMatcher {
 

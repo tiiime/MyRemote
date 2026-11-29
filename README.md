@@ -4,7 +4,7 @@
 
 ![MyRemote](docs/ui-dashboard.png)
 
-`v0.13.2` · macOS 14+ · Apple Silicon · MIT
+`v0.13.4` · macOS 14+ · Apple Silicon · MIT
 
 ## 演示
 
@@ -22,6 +22,7 @@ https://github.com/user-attachments/assets/30bdf227-e75d-463a-8728-1120c050484d
   - `Menu` 文字输入模式：语音识别后粘贴到前台输入框。
 - **语音共享**：配合 [BlackHole 2ch](https://existential.audio/blackhole/)，其他 App 可以把遥控器当麦克风。
 - **联动 DeepSeek Harness**：命令模式识别出的文字可以直接投递到本机 DSH 会话，由 Agent 控制电脑，例如播放音乐、打开应用。
+- **指令兜底**：命令模式没命中任何规则时，可自动把识别文本粘贴到前台输入框，或直接交给指定的 DSH 会话处理。
 - **按键映射**：可视化遥控器布局，支持默认层 / 应用层 / 手动层、穿透兜底和整层复制；一个层可绑定多个应用，任一在前台即生效；动作可映射到媒体/系统键、模式切换、打开应用/网页、运行 Shell、发送到 DSH、任意键盘 keycode（如回车）。
 - **Web 遥控器**：Mac 内置局域网 HTTPS 页面，手机扫码即可按键遥控，并把手机麦克风通过 WebSocket PCM 送进同一套 ASR / BlackHole 链路。
 - **权限向导**：拖拽 App 图标到系统设置完成辅助功能 / 输入监控授权。
@@ -38,7 +39,7 @@ cd MyRemote
 open dist/MyRemote.app
 ```
 
-也可以直接解压 `dist/MyRemote-0.13.2.zip` 后拖进「应用程序」。
+也可以直接解压 `dist/MyRemote-0.13.4.zip` 后拖进「应用程序」。
 
 首次启动：
 
@@ -71,8 +72,8 @@ open dist/MyRemote.app
 推送 `v*` tag 会自动在 GitHub Actions 的 Apple Silicon runner 上构建、自检并创建 Release：
 
 ```bash
-git tag v0.13.2
-git push origin v0.13.2
+git tag v0.13.4
+git push origin v0.13.4
 ```
 
 也可以在仓库的 **Actions → Release → Run workflow** 手动触发（填版本号）；勾选 `create_release` 时会用 `v<版本>` 作为 tag 创建 Release，不勾选则只上传构建 artifact。产物包含 `MyRemote-<版本>.zip` 和 SHA-256 校验文件。
@@ -104,6 +105,8 @@ git push origin v0.13.2
 **快捷键**：`⌘W` 关闭窗口，`⌘Q` 退出，`⌘,` 打开设置，`⌘M` 最小化；输入框支持 `⌘A / ⌘C / ⌘V / ⌘X / ⌘Z`。
 
 **命令示例**：按 TV 进入命令模式，说「打开大肥鱼」即可启动或切换到 DeepSeek Harness。
+
+**兜底模式**：「指令」页顶部可以设置没命中任何规则时的处理方式——关闭（默认）、粘贴文字、发送到 DSH 会话。选「发送到 DSH」并指定一个通用会话（例如「大肥鱼」）后，说任何没配成规则的话都会交给该会话的 Agent 处理，不用为每种说法单独建规则。
 
 ### 配合 DeepSeek Harness 控制电脑
 
