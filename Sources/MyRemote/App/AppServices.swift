@@ -995,7 +995,12 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
 
         CommandRunner.execute(rule.action, input: text) { [weak self] ok, message in
             guard let self else { return }
-            Log.info("指令执行\(ok ? "成功" : "失败")\(config.logTranscripts ? "：\(message)" : "")")
+            if ok {
+                Log.info("指令执行成功")
+            } else {
+                // 失败原因不包含识别正文，始终写入日志，便于排查 DSH 更新后的问题。
+                Log.warn("指令执行失败：\(message)")
+            }
             if ok {
                 self.snapshot.lastCommand = rule.name
                 self.notify()
@@ -1042,7 +1047,11 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
                                                  message: fallback.message)
             CommandRunner.execute(action, input: text) { [weak self] ok, message in
                 guard let self else { return }
-                Log.info("兜底发送\(ok ? "成功" : "失败")\(self.config.logTranscripts ? "：\(message)" : "")")
+                if ok {
+                    Log.info("兜底发送成功")
+                } else {
+                    Log.warn("兜底发送失败：\(message)")
+                }
                 if ok {
                     self.snapshot.lastCommand = localized("兜底：发送到「%@」", target)
                     self.notify()

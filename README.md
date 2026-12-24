@@ -4,7 +4,7 @@
 
 ![MyRemote](docs/ui-dashboard.png)
 
-`v0.13.4` · macOS 14+ · Apple Silicon · MIT
+`v0.13.5` · macOS 14+ · Apple Silicon · MIT
 
 ## 演示
 
@@ -39,7 +39,7 @@ cd MyRemote
 open dist/MyRemote.app
 ```
 
-也可以直接解压 `dist/MyRemote-0.13.4.zip` 后拖进「应用程序」。
+也可以直接解压 `dist/MyRemote-0.13.5.zip` 后拖进「应用程序」。
 
 首次启动：
 
@@ -72,8 +72,8 @@ open dist/MyRemote.app
 推送 `v*` tag 会自动在 GitHub Actions 的 Apple Silicon runner 上构建、自检并创建 Release：
 
 ```bash
-git tag v0.13.4
-git push origin v0.13.4
+git tag v0.13.5
+git push origin v0.13.5
 ```
 
 也可以在仓库的 **Actions → Release → Run workflow** 手动触发（填版本号）；勾选 `create_release` 时会用 `v<版本>` 作为 tag 创建 Release，不勾选则只上传构建 artifact。产物包含 `MyRemote-<版本>.zip` 和 SHA-256 校验文件。

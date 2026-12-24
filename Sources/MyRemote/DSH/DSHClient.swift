@@ -39,6 +39,7 @@ final class DSHClient {
         queue.sync { cachedBase = nil }
     }
 
+
     // MARK: - 发送
 
     /// 发送一条文本 prompt 到指定会话。回调在主线程。
@@ -80,15 +81,29 @@ final class DSHClient {
         }
     }
 
-    /// 端口缓存失效（DSH 重启换端口）时自动重新发现并重试一次。
+    /// 端口缓存失效（DSH 更新/重启换端口）时自动重新发现并重试一次。
+    /// 注意：传输错误和“旧端口现在返回异常响应”都必须触发重新探测。
     private func postWithRetry(endpoint: String, argName: String,
                                args: [String: Any]) throws -> Any? {
         do {
             return try postOnce(endpoint: endpoint, argName: argName, args: args)
-        } catch let error as URLError where [.cannotConnectToHost, .networkConnectionLost,
-                                             .timedOut, .cannotFindHost].contains(error.code) {
+        } catch {
+            guard Self.isRetryable(error) else { throw error }
             cachedBase = nil
+            Log.info("DSH 请求失败，重新发现本机端口后重试：\(error.localizedDescription)")
             return try postOnce(endpoint: endpoint, argName: argName, args: args)
+        }
+    }
+
+    /// RPC 已到达 DSH 的错误不重试（避免重复投递）；连接/认证/响应异常才重新发现端口。
+    static func isRetryable(_ error: Error) -> Bool {
+        if error is URLError { return true }
+        guard let clientError = error as? ClientError else { return false }
+        switch clientError {
+        case .unauthorized, .badResponse:
+            return true
+        case .notRunning, .noCredential, .rpc:
+            return false
         }
     }
 
@@ -200,8 +215,12 @@ final class DSHClient {
         let semaphore = DispatchSemaphore(value: 0)
         var outcome: Result<Any?, Error> = .failure(ClientError.badResponse("无响应"))
 
-        let task = URLSession.shared.dataTask(with: request) { data, response, _ in
+        let task = URLSession.shared.dataTask(with: request) { data, response, error in
             defer { semaphore.signal() }
+            if let error {
+                outcome = .failure(error)
+                return
+            }
             guard let http = response as? HTTPURLResponse else {
                 outcome = .failure(ClientError.badResponse("无 HTTP 响应"))
                 return
@@ -231,7 +250,10 @@ final class DSHClient {
             }
         }
         task.resume()
-        _ = semaphore.wait(timeout: .now() + 20)
+        if semaphore.wait(timeout: .now() + 20) == .timedOut {
+            task.cancel()
+            throw URLError(.timedOut)
+        }
 
         switch outcome {
         case .success(let value): return value

@@ -27,6 +27,7 @@ enum SelfTest {
         testStatusIcons()
         testPermissionGuide()
         testLayerDuplication()
+        testDSHRetryClassification()
         testCommandMatching()
         testCommandDefaultsAndMigration()
         testCommandFallback()
@@ -377,6 +378,17 @@ enum SelfTest {
         let defaultCopy = KeyLayer.makeDefault().duplicated(name: "默认层 副本", id: "default-copy")
         expect(!defaultCopy.isDefault, "默认层复制后变成普通层")
         expect(defaultCopy.bindings == KeyLayer.makeDefault().bindings, "默认层复制保留全部绑定")
+    }
+
+    private static func testDSHRetryClassification() {
+        expect(DSHClient.isRetryable(URLError(.cannotConnectToHost)),
+               "DSH 端口关闭会重新发现并重试")
+        expect(DSHClient.isRetryable(DSHClient.ClientError.badResponse("无 HTTP 响应")),
+               "旧端口返回异常响应会重新发现并重试")
+        expect(DSHClient.isRetryable(DSHClient.ClientError.unauthorized),
+               "认证失败会重新发现并重试")
+        expect(!DSHClient.isRetryable(DSHClient.ClientError.rpc(code: "x", message: "y")),
+               "RPC 已到达 DSH 时不重复投递")
     }
 
     private static func testCommandMatching() {
