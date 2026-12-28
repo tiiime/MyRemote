@@ -69,16 +69,16 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
     private var blackHole: BlackHoleBridge?
     private let sharingLock = NSLock()
     private var sharingEnabled = false
-    /// 本次语音会话是否真的在向虚拟声卡写数据（只在 ATVV 串行队列读写）。
+    /// 本次语音会话是否真的在向虚拟声卡写数据（只在主线程读写）。
     private var sharingThisSession = false
     /// 手动激活的映射层。
     private var manualLayerID: String?
     /// 前台应用（层激活条件）。
     private var frontmostAppBundleID: String?
     private var workspaceObserver: NSObjectProtocol?
-    /// 音频线程读取当前模式（命令/文字输入模式不转发）。
-    private let audioModeLock = NSLock()
-    private var audioMode: VoiceMode = .forward
+    private var weType: WeTypeSession?
+    private var remoteMode: VoiceMode?
+    private var remoteWeType = false
 
     // 局域网 Web 遥控器。
     private let webRemote = WebRemoteServer()
@@ -118,24 +118,12 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
 
     func start() {
         config = ConfigStore.load()
+        Log.info("文字输入引擎：" + config.dictationEngine.title)
         modelManager = ModelManager(repository: config.modelRepo, mirror: config.hfMirror,
                                     directory: ConfigStore.modelDirectory)
         configureVoiceSharing()
         _ = ModeSounds.shared
         startWorkspaceObserver()
-
-        capture.onStart = { [weak self] in
-            guard let self else { return }
-            self.snapshot.capturing = true
-            self.snapshot.partialTranscript = nil
-            self.snapshot.lastError = nil
-            self.startLivePreview()
-            self.notify()
-            if self.config.showToast { Toast.shared.show("🎤 聆听中…", duration: 30) }
-        }
-        capture.onFinish = { [weak self] samples in
-            self?.handleVoiceFinished(samples)
-        }
 
         if modelManager.isInstalled {
             loadModel()
@@ -229,13 +217,14 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
         snapshot.atvvConnected = false
         snapshot.tapOK = false
         snapshot.mappingOK = false
-        snapshot.voiceMode = .forward
+        cancelRemoteVoice()
     }
 
     func stop() {
         stopLivePreview()
         stopWebRemote()
         stopEngines()
+        WeTypeSession.leaveDictation()
         capture.cancel()
         asr.unload()
         blackHole?.stopNow()
@@ -314,6 +303,11 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
         let languageChanged = next.language != config.language || next.useItn != config.useItn
         let sharingChanged = next.shareVoiceToBlackHole != config.shareVoiceToBlackHole
             || next.blackHoleDeviceName != config.blackHoleDeviceName
+        if sharingChanged {
+            if !next.shareVoiceToBlackHole { WeTypeSession.leaveDictation() }
+            cancelRemoteVoice()
+            cancelWebVoice()
+        }
         config = next
         ConfigStore.save(config)
         if let manualLayerID, !config.keyLayers.contains(where: { $0.id == manualLayerID }) {
@@ -325,12 +319,29 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
         }
         if sharingChanged {
             configureVoiceSharing()
-        _ = ModeSounds.shared
-        startWorkspaceObserver()
         } else {
             refreshAudioStatus()
         }
         notify()
+    }
+
+    func chooseEngine(_ engine: DictationEngine) {
+        guard !snapshot.capturing, !snapshot.transcribing else { return }
+        if engine == .weType {
+            refreshAudioStatus()
+            guard snapshot.blackHoleDeviceOnline, config.shareVoiceToBlackHole else {
+                Toast.shared.show("请在「语音」中开启共享并确认 BlackHole 在线", duration: 3)
+                return
+            }
+        }
+        weType?.cancel()
+        if engine != .weType { WeTypeSession.leaveDictation() }
+        if config.dictationEngine != engine {
+            updateConfig { $0.dictationEngine = engine }
+            Log.info("文字输入引擎：" + engine.title)
+        }
+        setVoiceMode(.input)
+        if config.showToast { Toast.shared.show(localized("文字输入") + " · " + engine.title, duration: 1.4) }
     }
 
     func setLanguage(_ language: String) {
@@ -449,8 +460,7 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
         DispatchQueue.main.async {
             self.snapshot.atvvConnected = false
             self.snapshot.deviceName = ""
-            self.capture.cancel()
-            self.snapshot.capturing = false
+            self.cancelRemoteVoice()
             if let reason, !reason.isEmpty {
                 Log.warn("ATVV 断开: \(reason)")
                 if reason.contains("unauthorized") {
@@ -465,44 +475,99 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
         }
     }
 
+    // BLE 解码留在串行队列。录音、路由和按键统一在主线程按顺序处理。
     func atvvVoiceStarted() {
         decoder = ADPCMDecoder()
-        capture.start()
-        sharingThisSession = false
-        // 只有音频输入模式才把音频转发给其他 App；命令/文字输入模式只做本地识别。
-        guard currentAudioMode().forwardsAudioToOtherApps else { return }
-        if let bridge = sharingBridge(), bridge.isDeviceAvailable {
-            bridge.streamStarted(sampleRate: 16000)
-            sharingThisSession = true
-        } else if sharingBridge() != nil {
-            Log.warn("语音共享已开启，但 BlackHole 设备不在线")
-        }
+        DispatchQueue.main.async { [weak self] in self?.beginRemoteVoice() }
     }
 
     func atvvAudioFrame(_ frame: Data, sync: (predictor: Int16, stepIndex: Int)?) {
         if let sync { decoder.reset(predictor: sync.predictor, stepIndex: sync.stepIndex) }
         let pcm = decoder.decode(frame)
-        capture.append(pcm)
-        if sharingThisSession, currentAudioMode().forwardsAudioToOtherApps,
-           let bridge = sharingBridge() {
-            bridge.write(pcm)
-        }
+        DispatchQueue.main.async { [weak self] in self?.appendRemoteVoice(pcm) }
     }
 
     func atvvVoiceStopped() {
-        if sharingThisSession, let bridge = sharingBridge() {
-            bridge.streamStopped()
-        }
-        sharingThisSession = false
-        capture.stop()
+        DispatchQueue.main.async { [weak self] in self?.endRemoteVoice() }
     }
 
-    // MARK: - 语音共享（BlackHole）
+    private func beginRemoteVoice() {
+        guard enginesStarted, !webVoiceActive else { return }
+        if remoteMode != nil { cancelRemoteVoice() }
+        weType?.cancel()
+        let mode = snapshot.voiceMode
+        remoteMode = mode
+        remoteWeType = config.dictationEngine.usesWeType(in: mode)
+        snapshot.capturing = true
+        snapshot.partialTranscript = nil
+        snapshot.lastError = nil
+        notify()
+        if remoteWeType {
+            guard config.shareVoiceToBlackHole else {
+                cancelRemoteVoice()
+                Toast.shared.show("请先开启 BlackHole 语音共享", duration: 2)
+                return
+            }
+            let session = WeTypeSession(device: config.blackHoleDeviceName)
+            weType = session
+            session.begin { [weak self, weak session] error in
+                guard let self, self.weType === session else { return }
+                self.weType = nil
+                if let error {
+                    self.cancelRemoteVoice()
+                    self.snapshot.lastError = error
+                    Log.warn("微信语音：" + error)
+                    Toast.shared.show(error, duration: 3)
+                    self.notify()
+                }
+            }
+            return
+        }
+        capture.start()
+        if mode == .forward {
+            if let bridge = sharingBridge(), bridge.isDeviceAvailable {
+                bridge.streamStarted(sampleRate: 16000)
+                sharingThisSession = true
+            }
+        } else { startLivePreview() }
+        if config.showToast { Toast.shared.show("🎤 聆听中…", duration: 30) }
+    }
 
-    private func currentAudioMode() -> VoiceMode {
-        audioModeLock.lock()
-        defer { audioModeLock.unlock() }
-        return audioMode
+    private func appendRemoteVoice(_ pcm: [Int16]) {
+        guard remoteMode != nil else { return }
+        if remoteWeType { weType?.append(pcm); return }
+        capture.append(pcm)
+        if sharingThisSession { sharingBridge()?.write(pcm) }
+    }
+
+    private func endRemoteVoice() {
+        guard let mode = remoteMode else { return }
+        remoteMode = nil
+        if remoteWeType {
+            remoteWeType = false
+            snapshot.capturing = false
+            weType?.end()
+            notify()
+            return
+        }
+        if sharingThisSession { sharingBridge()?.streamStopped() }
+        sharingThisSession = false
+        let samples = capture.sampleSnapshot()
+        capture.cancel()
+        handleVoiceFinished(samples, mode: mode)
+    }
+
+    private func cancelRemoteVoice() {
+        weType?.cancel()
+        if sharingThisSession { sharingBridge()?.stopNow() }
+        sharingThisSession = false
+        remoteMode = nil
+        remoteWeType = false
+        capture.cancel()
+        stopLivePreview()
+        snapshot.partialTranscript = nil
+        if !webVoiceActive { snapshot.capturing = false }
+        notify()
     }
 
     private func sharingBridge() -> BlackHoleBridge? {
@@ -671,7 +736,7 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
     }
 
     private func beginWebVoice(_ mode: VoiceMode) -> Bool {
-        guard !webVoiceActive, !capture.isActive else { return false }
+        guard !webVoiceActive, remoteMode == nil, weType == nil else { return false }
 
         if mode == .forward {
             guard let bridge = sharingBridge(), bridge.isDeviceAvailable else {
@@ -684,11 +749,11 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
             guard asr.isReady else { return false }
         }
 
+        setVoiceMode(mode)
         webVoiceGeneration += 1
         webVoiceMode = mode
         webVoiceSamples.removeAll(keepingCapacity: true)
         webVoiceActive = true
-        setVoiceMode(mode)
         snapshot.capturing = true
         snapshot.transcribing = false
         notify()
@@ -795,14 +860,14 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
 
     // MARK: - 识别与分发
 
-    private func handleVoiceFinished(_ samples: [Int16]) {
+    private func handleVoiceFinished(_ samples: [Int16], mode: VoiceMode) {
         stopLivePreview()
         snapshot.capturing = false
         snapshot.partialTranscript = nil
         notify()
 
         // 音频输入模式：只转发音频，不做识别、不输入文字。
-        if snapshot.voiceMode == .forward {
+        if mode == .forward {
             if config.showToast {
                 let forwarded = config.shareVoiceToBlackHole && snapshot.blackHoleDeviceOnline
                 Toast.shared.show(forwarded ? "语音已转发到 BlackHole" : "音频输入模式：语音共享未就绪",
@@ -839,7 +904,7 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
                         if self.config.showToast { Toast.shared.show("没识别到文字", duration: 1.5) }
                         return
                     }
-                    if self.snapshot.voiceMode == .command {
+                    if mode == .command {
                         self.runCommand(text)
                     } else {
                         self.deliver(text)
@@ -887,14 +952,11 @@ final class AppServices: NSObject, VoiceBridgeDelegate {
 
     func setVoiceMode(_ mode: VoiceMode) {
         guard snapshot.voiceMode != mode else { return }
+        guard remoteMode == nil, !snapshot.capturing else { return }
+        weType?.cancel()
+        if mode != .input { WeTypeSession.leaveDictation() }
         snapshot.voiceMode = mode
-        audioModeLock.lock()
-        audioMode = mode
-        audioModeLock.unlock()
-        if mode != .forward {
-            // 命令/文字输入模式绝不向其他 App 转发音频。
-            sharingBridge()?.stopNow()
-        }
+        if mode != .forward { sharingBridge()?.stopNow() }
         notify()
 
         if config.modeSoundsEnabled {

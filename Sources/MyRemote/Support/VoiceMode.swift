@@ -40,7 +40,7 @@ enum VoiceMode: String, CaseIterable, Identifiable, Equatable {
         }
     }
 
-    /// 只有音频输入模式会把音频转发给其他 App。
+    /// 仅描述模式本身。文字输入选择微信输入法时由 WeTypeSession 另行转发。
     var forwardsAudioToOtherApps: Bool { self == .forward }
 
     /// 与状态栏角点一致的配色：黄=默认转发，绿=action/命令，蓝=文字输入。

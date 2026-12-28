@@ -11,6 +11,7 @@ struct AppConfig: Codable, Equatable {
 
     /// 识别语言：auto / zh / en / ja / ko / yue
     var language = "auto"
+    var dictationEngine: DictationEngine = .senseVoice
     /// 是否启用逆文本归一化（数字、标点更自然）。
     var useItn = true
     /// 识别完成后自动粘贴到前台输入框（命令模式默认只匹配指令；兜底选「粘贴文字」时才粘贴）。
@@ -48,6 +49,7 @@ struct AppConfig: Codable, Equatable {
     init() {}
 
     private enum CodingKeys: String, CodingKey {
+        case dictationEngine
         case version, language, useItn, autoPaste, showToast, modelRepo, hfMirror, logTranscripts
         case commandRules, commandFallback
         case shareVoiceToBlackHole, blackHoleDeviceName, modeSoundsEnabled
@@ -57,6 +59,7 @@ struct AppConfig: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        dictationEngine = (try? container.decode(DictationEngine.self, forKey: .dictationEngine)) ?? .senseVoice
         version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
         language = try container.decodeIfPresent(String.self, forKey: .language) ?? "auto"
         useItn = try container.decodeIfPresent(Bool.self, forKey: .useItn) ?? true
@@ -86,6 +89,7 @@ struct AppConfig: Codable, Equatable {
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(dictationEngine, forKey: .dictationEngine)
         try container.encode(version, forKey: .version)
         try container.encode(language, forKey: .language)
         try container.encode(useItn, forKey: .useItn)

@@ -182,7 +182,8 @@ struct DashboardView: View {
                     .foregroundStyle(Duo.eel)
                 DuoDot(color: model.snapshot.voiceMode.tintColor, size: 9)
             }
-            Text(model.snapshot.voiceMode.subtitle)
+            Text(model.config.dictationEngine.usesWeType(in: model.snapshot.voiceMode)
+                 ? localized("微信输入法识别后直接输入文字") : model.snapshot.voiceMode.subtitle)
                 .font(.duo(12, .medium))
                 .foregroundStyle(Duo.wolf)
                 .fixedSize(horizontal: false, vertical: true)
@@ -196,6 +197,7 @@ struct DashboardView: View {
                 }
             }
 
+            EngineSwitcher(model: model)
             Text("Home 音频输入 · TV 命令 · Menu 文字输入")
                 .font(.duo(10, .medium))
                 .foregroundStyle(Duo.hare)
@@ -221,7 +223,7 @@ struct DashboardView: View {
     private var voiceCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             DuoCardHeader(title: "语音输入", icon: "mic.fill", tint: Duo.whale,
-                          trailing: AnyView(DuoChip(text: AppServices.languageLabel(model.config.language),
+                          trailing: AnyView(DuoChip(text: model.config.dictationEngine.title,
                                                     color: Duo.whale, background: Duo.white)))
             HStack(spacing: 14) {
                 ZStack {
@@ -241,7 +243,7 @@ struct DashboardView: View {
                 }
                 Spacer()
             }
-            if let transcript = model.snapshot.lastTranscript, !transcript.isEmpty {
+            if !model.config.dictationEngine.usesWeType(in: model.snapshot.voiceMode), let transcript = model.snapshot.lastTranscript, !transcript.isEmpty {
                 Text(transcript)
                     .font(.duo(12, .medium))
                     .foregroundStyle(Duo.eel)
@@ -270,7 +272,7 @@ struct DashboardView: View {
         switch model.snapshot.voiceMode {
         case .forward: return localized("音频输入模式：只转发到 BlackHole")
         case .command: return localized("命令模式：识别为指令")
-        case .input: return localized("文字输入模式：识别为文字")
+        case .input: return localized("文字输入") + " · " + model.config.dictationEngine.title
         }
     }
 

@@ -433,3 +433,37 @@
 "可添加多个应用；其中任意一个在前台时这一层自动生效。列表为空时只能手动激活；也可以随时用按键切层。" = "Add multiple apps; this layer activates when any of them is frontmost. Leave the list empty for manual activation, or switch layers with a key.";
 "前台应用（%lld 个）：%@" = "Frontmost apps (%lld): %@";
 "解析顺序：手动层 → 匹配前台应用的层 → 默认层；某个键在当前层没绑定时自动穿透到下一层，默认层永远兜底。复制层会沿用绑定和触发条件，适合做变体。" = "Order: manual layer → frontmost-app layer → default layer. Unbound keys fall through; the default layer always catches them. Duplicated layers keep bindings and triggers, handy for variants.";
+
+/* Optional WeType dictation */
+"微信语音" = "WeType";
+"请在「语音」中开启共享并确认 BlackHole 在线" = "Enable sharing in Voice and check that BlackHole is online.";
+"请先开启 BlackHole 语音共享" = "Enable BlackHole audio sharing first.";
+"请为 MyRemote 开启辅助功能权限" = "Allow MyRemote in Accessibility.";
+"BlackHole 2ch 不在线" = "BlackHole 2ch is offline.";
+"请先在系统输入法中启用微信输入法" = "Enable WeType in macOS Input Sources.";
+"请先选中普通文本输入框" = "Focus a non-secure text field first.";
+"输入窗口已切换" = "The input window changed.";
+"无法切换到微信输入法" = "Could not select WeType.";
+"微信语音已达到 90 秒上限" = "WeType reached the 90-second limit.";
+"微信输入法未就绪" = "WeType is not ready.";
+"BlackHole 启动失败，请稍后再试" = "BlackHole failed to start. Try again.";
+"无法生成 Fn 按键" = "Could not generate an Fn event.";
+"微信输入法或 BlackHole 未就绪" = "WeType or BlackHole is not ready.";
+"微信语音已停止，输入环境发生变化" = "WeType stopped because the input context changed.";
+"遥控器音频中断" = "Remote audio was interrupted.";
+"微信语音启动超时" = "WeType startup timed out.";
+"音频输出超时" = "Audio output timed out.";
+"微信输入法识别后直接输入文字" = "WeType enters text directly.";
+"切到文字输入，使用微信输入法和 BlackHole 2ch" = "Dictate with WeType via BlackHole 2ch.";
+"切到文字输入，使用本地离线模型" = "Dictate with the local offline model.";
+"SenseVoice 自动粘贴" = "SenseVoice auto-paste";
+"BlackHole 语音共享" = "Share via BlackHole";
+"SenseVoice 语言" = "SenseVoice language";
+"遥控器文字输入" = "Remote dictation";
+"微信语音请设为按住 Fn，麦克风选 BlackHole 2ch。连续输入时保持微信输入法，离开时尝试恢复原输入法。微信语音可能联网。" = "Set WeType to hold Fn with BlackHole 2ch as its microphone. WeType stays active between utterances and may use the network.";
+"按住遥控器语音键说话，松开后在本机离线识别。命令模式和手机文字输入始终使用 SenseVoice。" = "Hold the voice button and release for local transcription. Commands and phone dictation always use SenseVoice.";
+"微信语音需要开启语音共享，并保持 BlackHole 在线。" = "WeType requires audio sharing and an online BlackHole device.";
+"用于微信语音和音频输入模式。离线识别和命令模式不转发音频。" = "Shares audio for WeType and microphone mode only.";
+"微信输入法、会议或录音软件请选用 BlackHole 2ch。MyRemote 不会更改系统默认麦克风。" = "Select BlackHole 2ch in WeType, meeting or recording apps. MyRemote keeps the system microphone unchanged.";
+"SenseVoice 投递方式" = "SenseVoice delivery";
+"SenseVoiceSmall int8 已加载，使用此模型时在本机识别。" = "SenseVoiceSmall int8 is ready for local recognition.";

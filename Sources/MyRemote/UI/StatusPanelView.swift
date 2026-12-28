@@ -26,6 +26,7 @@ struct StatusPanelView: View {
         VStack(alignment: .leading, spacing: 10) {
             header
             modeRow
+            EngineSwitcher(model: model)
             settingsCard
             statusCard
             actionGrid
@@ -33,7 +34,7 @@ struct StatusPanelView: View {
             footer
         }
         .padding(12)
-        .frame(width: 336, height: 560)
+        .frame(width: 336, height: 602)
         .background(Duo.polar)
         .onAppear { model.refreshAudioStatus() }
     }
@@ -90,7 +91,7 @@ struct StatusPanelView: View {
         VStack(spacing: 0) {
             languageRow
             rowDivider
-            toggleRow("自动粘贴到前台输入框", icon: "doc.on.clipboard",
+            toggleRow("SenseVoice 自动粘贴", icon: "doc.on.clipboard",
                       isOn: Binding(get: { model.config.autoPaste },
                                     set: { model.setAutoPaste($0) }))
             rowDivider
@@ -98,7 +99,7 @@ struct StatusPanelView: View {
                       isOn: Binding(get: { model.config.modeSoundsEnabled },
                                     set: { model.setModeSounds($0) }))
             rowDivider
-            toggleRow("音频输入模式共享音频", icon: "waveform.path.ecg",
+            toggleRow("BlackHole 语音共享", icon: "waveform.path.ecg",
                       isOn: Binding(get: { model.config.shareVoiceToBlackHole },
                                     set: { model.setShareVoice($0) }))
         }
@@ -114,7 +115,7 @@ struct StatusPanelView: View {
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(Duo.wolf)
                 .frame(width: 16)
-            Text("识别语言")
+            Text("SenseVoice 语言")
                 .font(.duo(12, .bold))
                 .foregroundStyle(Duo.eel)
             Spacer()
@@ -357,7 +358,7 @@ struct StatusPanelView: View {
     private var versionText: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
             ?? "0.13.5"
-        return "v\(version) · SenseVoice"
+        return "v\(version) · \(model.config.dictationEngine.title)"
     }
 
     private var languageLabel: String {

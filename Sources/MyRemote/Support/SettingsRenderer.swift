@@ -164,7 +164,7 @@ enum SettingsRenderer {
         AppServices.shared.refreshAudioStatusForUI()
         let model = SettingsModel(services: AppServices.shared)
         let view = StatusPanelView(model: model, onClose: {}, onOpenSettings: {})
-        return render(view, size: NSSize(width: 336, height: 560),
+        return render(view, size: NSSize(width: 336, height: 602),
                       to: URL(fileURLWithPath: path))
     }
 

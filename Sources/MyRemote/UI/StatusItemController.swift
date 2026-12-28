@@ -34,7 +34,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self
-        popover.contentSize = NSSize(width: 336, height: 560)
+        popover.contentSize = NSSize(width: 336, height: 602)
 
         observer = NotificationCenter.default.addObserver(
             forName: .myRemoteStateChanged, object: nil, queue: .main
@@ -102,6 +102,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private func refresh() {
         let snapshot = services.snapshot
         let mode = snapshot.voiceMode
+        statusItem.button?.toolTip = mode == .input ? "MyRemote · " + services.config.dictationEngine.title : "MyRemote · " + mode.shortTitle
 
         if statusItem.button?.image == nil {
             statusItem.button?.image = StatusIcon.bodyImage()

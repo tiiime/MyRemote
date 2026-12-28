@@ -274,7 +274,7 @@ enum SelfTest {
         expect(received == [.command, .forward, .input], "模式键回调顺序正确")
         expect(VoiceMode.forward.forwardsAudioToOtherApps, "音频输入模式允许音频转发")
         expect(!VoiceMode.command.forwardsAudioToOtherApps, "命令模式不转发音频")
-        expect(!VoiceMode.input.forwardsAudioToOtherApps, "文字输入模式不转发音频")
+        expect(!VoiceMode.input.forwardsAudioToOtherApps, "文字输入模式默认不转发音频")
     }
 
     private static func testStatusIcons() {
@@ -471,6 +471,7 @@ enum SelfTest {
     private static func testConfigRoundtrip() {
         var config = AppConfig()
         config.language = "zh"
+        config.dictationEngine = .weType
         config.autoPaste = false
         config.shareVoiceToBlackHole = true
         config.commandFallback = CommandFallback(kind: .sendToDSH, sessionId: "s1",
@@ -493,6 +494,13 @@ enum SelfTest {
         let config = try? JSONDecoder().decode(AppConfig.self, from: Data(legacy.utf8))
         expect(config?.commandRules.count == CommandRule.defaults.count, "旧配置补齐默认指令")
         expect(config?.language == "zh", "旧配置已有字段保留")
+        expect(config?.dictationEngine == .senseVoice, "旧配置保留本地识别")
+        let future = try? JSONDecoder().decode(AppConfig.self, from: Data(#"{"dictationEngine":"unknown"}"#.utf8))
+        expect(future?.dictationEngine == .senseVoice, "无法识别的引擎回到本地识别")
+        expect(!DictationEngine.senseVoice.usesWeType(in: .input), "本地文字输入不调用外部输入法")
+        expect(DictationEngine.weType.usesWeType(in: .input), "微信只处理文字输入")
+        expect(!DictationEngine.weType.usesWeType(in: .command) && !DictationEngine.weType.usesWeType(in: .forward), "保留命令及转发")
+        expect(WeTypeSession.fn(true)?.flags.contains(.maskSecondaryFn) == true && WeTypeSession.fn(false)?.flags.contains(.maskSecondaryFn) == false, "微信 Fn 按下及释放")
         expect(config?.modeSoundsEnabled == true, "旧配置默认开启模式音效")
         expect(config?.keyLayers.contains(where: { $0.isDefault }) == true, "旧配置补齐默认层")
         expect(config?.shareVoiceToBlackHole == true, "旧配置默认开启语音共享")

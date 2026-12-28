@@ -156,7 +156,7 @@ private final class RingBuffer: @unchecked Sendable {
 final class BlackHoleBridge: @unchecked Sendable {
 
     private let deviceNamePrefix: String
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()
     private var sourceNode: AVAudioSourceNode?
     private let ring: RingBuffer
     private var sourceSampleRate: Double = 16000
@@ -176,6 +176,8 @@ final class BlackHoleBridge: @unchecked Sendable {
     }
 
     /// 引擎当前是否在跑（调试/自检用）。
+    var hasBufferedAudio: Bool { ring.count > 0 }
+
     var isRunningNow: Bool {
         stateQueue.sync { isRunning }
     }
@@ -188,11 +190,24 @@ final class BlackHoleBridge: @unchecked Sendable {
             self.ring.clear()
             self.sourceSampleRate = sampleRate
             guard !self.isRunning else { return }
-            do {
-                try self.start()
-                self.isRunning = true
-            } catch {
-                Log.error("BlackHole 输出启动失败: \(error.localizedDescription)")
+            // Rebuild the engine on a transient CoreAudio device-binding failure.
+            for attempt in 1...3 {
+                do {
+                    try self.start()
+                    self.isRunning = true
+                    if attempt > 1 { Log.info("BlackHole 第 \(attempt) 次启动成功") }
+                    return
+                } catch {
+                    self.engine.stop()
+                    self.sourceNode = nil
+                    self.engine = AVAudioEngine()
+                    if attempt == 3 {
+                        Log.error("BlackHole 输出启动失败: \(error.localizedDescription)")
+                    } else {
+                        Log.warn("BlackHole 暂时不可用，正在重试：\(error.localizedDescription)")
+                        Thread.sleep(forTimeInterval: 0.06 * Double(attempt))
+                    }
+                }
             }
         }
     }

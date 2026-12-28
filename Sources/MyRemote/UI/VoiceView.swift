@@ -16,6 +16,18 @@ struct VoiceView: View {
 
     var body: some View {
         VStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                DuoCardHeader(title: "遥控器文字输入", icon: "mic.fill", tint: Duo.whale)
+                EngineSwitcher(model: model)
+                Text(model.config.dictationEngine == .weType
+                     ? localized("微信语音请设为按住 Fn，麦克风选 BlackHole 2ch。连续输入时保持微信输入法，离开时尝试恢复原输入法。微信语音可能联网。")
+                     : localized("按住遥控器语音键说话，松开后在本机离线识别。命令模式和手机文字输入始终使用 SenseVoice。"))
+                    .font(.duo(12, .medium)).foregroundStyle(Duo.wolf)
+                    .fixedSize(horizontal: false, vertical: true)
+                if model.config.dictationEngine == .weType && (!model.config.shareVoiceToBlackHole || !model.snapshot.blackHoleDeviceOnline) {
+                    Text(localized("微信语音需要开启语音共享，并保持 BlackHole 在线。")).foregroundStyle(Duo.fireAnt)
+                }
+            }.duoCard()
             languageCard
             voiceShareCard
             HStack(alignment: .top, spacing: 16) {
@@ -42,7 +54,7 @@ struct VoiceView: View {
                     Text("共享到 BlackHole 2ch")
                         .font(.duo(14, .bold))
                         .foregroundStyle(Duo.eel)
-                    Text("仅在音频输入模式下写入虚拟声卡；命令 / 文字输入模式不转发音频")
+                    Text(localized("用于微信语音和音频输入模式。离线识别和命令模式不转发音频。"))
                         .font(.duo(11, .medium))
                         .foregroundStyle(Duo.wolf)
                         .fixedSize(horizontal: false, vertical: true)
@@ -80,7 +92,7 @@ struct VoiceView: View {
                     .font(.duo(11, .medium))
                     .foregroundStyle(Duo.wolf)
             } else {
-                Text("音频输入模式下，在微信 / 会议 / 录音软件里把麦克风选为 BlackHole 2ch；命令 / 文字输入模式不会转发。系统默认麦克风不会被改动。")
+                Text(localized("微信输入法、会议或录音软件请选用 BlackHole 2ch。MyRemote 不会更改系统默认麦克风。"))
                     .font(.duo(11, .medium))
                     .foregroundStyle(Duo.wolf)
             }
@@ -126,7 +138,7 @@ struct VoiceView: View {
 
     private var optionsCard: some View {
         VStack(alignment: .leading, spacing: 16) {
-            DuoCardHeader(title: "投递方式", icon: "paperplane.fill", tint: Duo.owl)
+            DuoCardHeader(title: "SenseVoice 投递方式", icon: "paperplane.fill", tint: Duo.owl)
 
             toggleRow(title: "文字输入模式下自动粘贴",
                       subtitle: "关闭后只把识别结果复制到剪贴板",
@@ -191,7 +203,7 @@ struct VoiceView: View {
                     .font(.duo(11, .medium))
                     .foregroundStyle(Duo.wolf)
             } else if model.snapshot.modelReady {
-                Text("SenseVoiceSmall int8 已加载，音频不出本机。")
+                Text(localized("SenseVoiceSmall int8 已加载，使用此模型时在本机识别。"))
                     .font(.duo(12, .medium))
                     .foregroundStyle(Duo.wolf)
             } else {
